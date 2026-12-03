@@ -1,4 +1,4 @@
-var CACHE_NAME = 'sqt-v55';
+var CACHE_NAME = 'sqt-v56';
 var ASSETS = [
     './',
     './index.html',

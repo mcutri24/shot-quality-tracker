@@ -294,12 +294,32 @@ SQT.Storage = {
 
     initDefaultPlays: function(seasonId) {
         var plays = this.getPlays(seasonId);
-        if (plays.length > 0) return;
         var defaults = [
-            { id: this.uuid(), name: 'Transition', color: 'blue', order: 0, isDefault: true },
-            { id: this.uuid(), name: 'No Play', color: 'orange', order: 1, isDefault: true }
+            { name: 'Transition', color: 'blue', order: 0 },
+            { name: 'No Play', color: 'orange', order: 1 },
+            { name: 'Off Rebound', color: 'green', order: 2 }
         ];
-        this.savePlays(defaults, seasonId);
+        if (plays.length === 0) {
+            var seeded = [];
+            for (var i = 0; i < defaults.length; i++) {
+                seeded.push({ id: this.uuid(), name: defaults[i].name, color: defaults[i].color, order: defaults[i].order, isDefault: true });
+            }
+            this.savePlays(seeded, seasonId);
+            return;
+        }
+        // Backfill any missing defaults into existing seasons
+        var changed = false;
+        for (var d = 0; d < defaults.length; d++) {
+            var found = false;
+            for (var p = 0; p < plays.length; p++) {
+                if (plays[p].isDefault && plays[p].name === defaults[d].name) { found = true; break; }
+            }
+            if (!found) {
+                plays.push({ id: this.uuid(), name: defaults[d].name, color: defaults[d].color, order: plays.length, isDefault: true });
+                changed = true;
+            }
+        }
+        if (changed) this.savePlays(plays, seasonId);
     },
 
     // One-time migration: tag existing games with a default season
