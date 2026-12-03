@@ -705,6 +705,7 @@ SQT.Tracker = {
             var cls = 'play-select-btn';
             if (p.color === 'blue') cls += ' play-blue';
             else if (p.color === 'orange') cls += ' play-orange';
+            else if (p.color === 'green') cls += ' play-green';
             html += '<button class="' + cls + '" data-id="' + p.id + '" data-name="' + this._esc(p.name) + '">' + this._esc(p.name) + '</button>';
         }
         html += '</div>';
