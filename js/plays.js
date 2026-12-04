@@ -112,6 +112,7 @@ SQT.Plays = {
             var colorStyle = '';
             if (p.color === 'blue') colorStyle = 'color:#4a9eff;border-color:#4a9eff;';
             else if (p.color === 'orange') colorStyle = 'color:#f97316;border-color:#f97316;';
+            else if (p.color === 'green') colorStyle = 'color:#22c55e;border-color:#22c55e;';
 
             var badge = '';
             if (p.isDefault) badge = '<span style="font-size:10px;color:var(--text-muted);margin-left:6px;">DEFAULT</span>';
