@@ -577,7 +577,7 @@ SQT.Assistant = {
             var self = this;
             shareBtn.addEventListener('click', function() {
                 var textToShare = this.getAttribute('data-text');
-                self._shareAsImage(textToShare, shareBtn);
+                self._shareAsImage(textToShare, shareBtn, el);
             });
         }
 
@@ -879,14 +879,25 @@ SQT.Assistant = {
         if (winMatch) stats.result = 'WIN';
         else if (lossMatch) stats.result = 'LOSS';
 
-        // FG%
-        var fgMatch = text.match(/FG[%:]?\s*(\d{1,3}(?:\.\d)?)\s*%?/i);
-        if (!fgMatch) fgMatch = text.match(/(\d{1,3}(?:\.\d)?)\s*%?\s*FG/i);
+        // FG% — prefer explicit percentage patterns, skip fractions like "5/12"
+        var fgMatch = text.match(/FG[%:]?\s*(\d{1,3}\.\d)\s*%/i);
+        if (!fgMatch) fgMatch = text.match(/(\d{1,3}\.\d)\s*%\s*FG/i);
+        if (!fgMatch) fgMatch = text.match(/FG[%:]?\s*(\d{1,3})%/i);
+        if (!fgMatch) {
+            // Match "FG: XX" but NOT "FG: X/Y" (fraction = makes/attempts, not a pct)
+            var fgLoose = text.match(/FG[%:]?\s*(\d{1,3}(?:\.\d)?)\s*(?![\d]*\/)/i);
+            if (fgLoose && parseFloat(fgLoose[1]) > 10) fgMatch = fgLoose;
+        }
         if (fgMatch) stats.fgPct = fgMatch[1] + '%';
 
-        // 3PT%
-        var threePtMatch = text.match(/3(?:PT|pt|P|p)[%:]?\s*(\d{1,3}(?:\.\d)?)\s*%?/i);
-        if (!threePtMatch) threePtMatch = text.match(/(\d{1,3}(?:\.\d)?)\s*%?\s*(?:from|from the)\s*(?:3|three)/i);
+        // 3PT% — same approach: prefer explicit percentage, skip fractions
+        var threePtMatch = text.match(/3(?:PT|pt|P|p)[%:]?\s*(\d{1,3}\.\d)\s*%/i);
+        if (!threePtMatch) threePtMatch = text.match(/(\d{1,3}\.\d)\s*%\s*(?:from|from the)\s*(?:3|three)/i);
+        if (!threePtMatch) threePtMatch = text.match(/3(?:PT|pt|P|p)[%:]?\s*(\d{1,3})%/i);
+        if (!threePtMatch) {
+            var threeLoose = text.match(/3(?:PT|pt|P|p)[%:]?\s*(\d{1,3}(?:\.\d)?)\s*(?![\d]*\/)/i);
+            if (threeLoose && parseFloat(threeLoose[1]) > 10) threePtMatch = threeLoose;
+        }
         if (threePtMatch) stats.threePct = threePtMatch[1] + '%';
 
         // Turnovers
@@ -915,10 +926,11 @@ SQT.Assistant = {
         return stats;
     },
 
-    _buildShareCard: function(text) {
+    _buildShareCard: function(text, chartImages) {
         var stats = this._extractShareStats(text);
         var badge = document.getElementById('assistant-context-badge');
         var contextLabel = badge ? badge.textContent : '';
+        chartImages = chartImages || [];
 
         // Determine if this is a game-specific or general report
         var hasGameStats = stats.scoreUs && stats.scoreThem;
@@ -995,6 +1007,13 @@ SQT.Assistant = {
             html += '</div>';
         }
 
+        // Chart images
+        for (var ci = 0; ci < chartImages.length; ci++) {
+            html += '<div style="margin-bottom:12px;border-radius:8px;overflow:hidden;background:#f5f5f7;padding:8px;">';
+            html += '<img src="' + chartImages[ci] + '" style="width:100%;display:block;border-radius:4px;">';
+            html += '</div>';
+        }
+
         // Written content — strip chart blocks, convert markdown-bold and clean up
         var bodyText = text.replace(/```chart[\s\S]*?```/g, '').trim();
         // Escape HTML first
@@ -1017,7 +1036,7 @@ SQT.Assistant = {
         return card;
     },
 
-    _shareAsImage: function(text, btn) {
+    _shareAsImage: function(text, btn, msgEl) {
         if (typeof html2canvas === 'undefined') {
             if (SQT.App && SQT.App.toast) SQT.App.toast('Share not available \u2014 try again');
             return;
@@ -1026,8 +1045,24 @@ SQT.Assistant = {
         btn.textContent = 'Creating...';
         btn.disabled = true;
 
+        // Extract chart canvases as data URLs from the message element
+        var chartImages = [];
+        if (msgEl) {
+            var chartWraps = msgEl.querySelectorAll('.assistant-chart-wrap');
+            for (var i = 0; i < chartWraps.length; i++) {
+                var canvas = chartWraps[i].querySelector('canvas');
+                if (canvas) {
+                    try {
+                        chartImages.push(canvas.toDataURL('image/png'));
+                    } catch (e) {
+                        // Skip if canvas is tainted or empty
+                    }
+                }
+            }
+        }
+
         // Build the image card as a hidden DOM element
-        var card = this._buildShareCard(text);
+        var card = this._buildShareCard(text, chartImages);
         document.body.appendChild(card);
 
         var self = this;
