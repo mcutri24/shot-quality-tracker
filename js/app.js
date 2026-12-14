@@ -6,6 +6,7 @@ var SQT = window.SQT || {};
 SQT.App = {
     currentScreen: 'home',
     currentGame: null,  // Active game object during tracking
+    viewingSeasonId: null, // Non-null when browsing a historical season
 
     init: function() {
         // Run migration for existing data
@@ -52,6 +53,7 @@ SQT.App = {
     _bindHome: function() {
         var self = this;
         document.getElementById('btn-new-game').addEventListener('click', function() {
+            if (self.viewingSeasonId) return; // Can't start games in historical season
             var active = SQT.Storage.getActiveSeason();
             if (!active) {
                 SQT.App.toast('Create a season first');
@@ -63,45 +65,72 @@ SQT.App = {
             if (SQT.Game) SQT.Game.initSetup();
         });
         document.getElementById('btn-roster').addEventListener('click', function() {
+            if (self.viewingSeasonId) {
+                SQT.Roster.viewSeason(self.viewingSeasonId);
+            }
             self.showScreen('roster');
         });
         document.getElementById('btn-plays').addEventListener('click', function() {
+            if (self.viewingSeasonId) {
+                SQT.Plays.viewSeason(self.viewingSeasonId);
+            }
             self.showScreen('plays');
         });
         document.getElementById('btn-history').addEventListener('click', function() {
             self.showScreen('history');
-            if (SQT.Game) SQT.Game.renderHistory();
+            if (SQT.Game) SQT.Game.renderHistory(self.viewingSeasonId || undefined);
         });
         document.getElementById('btn-season').addEventListener('click', function() {
             self.showScreen('dashboard');
-            if (SQT.Dashboard) SQT.Dashboard.showSeason();
+            if (SQT.Dashboard) SQT.Dashboard.showSeason(self.viewingSeasonId || undefined);
         });
         document.getElementById('btn-seasons-mgr').addEventListener('click', function() {
+            self._clearSeasonView();
             self.showScreen('seasons');
             self._renderSeasons();
         });
 
         // Back buttons
         document.getElementById('roster-back').addEventListener('click', function() {
-            self.showScreen('home');
+            if (self.viewingSeasonId) {
+                self._renderHomeForSeason(self.viewingSeasonId);
+            } else {
+                self.showScreen('home');
+            }
         });
         document.getElementById('plays-back').addEventListener('click', function() {
-            self.showScreen('home');
+            if (self.viewingSeasonId) {
+                self._renderHomeForSeason(self.viewingSeasonId);
+            } else {
+                self.showScreen('home');
+            }
         });
         document.getElementById('setup-back').addEventListener('click', function() {
             self.showScreen('home');
         });
         document.getElementById('history-back').addEventListener('click', function() {
-            self.showScreen('home');
-            self._updateSeasonRecord();
+            if (self.viewingSeasonId) {
+                self._renderHomeForSeason(self.viewingSeasonId);
+            } else {
+                self.showScreen('home');
+                self._updateSeasonRecord();
+            }
         });
         document.getElementById('seasons-back').addEventListener('click', function() {
+            self._clearSeasonView();
             self.showScreen('home');
             self._updateSeasonRecord();
             self._updateSeasonName();
         });
         document.getElementById('postgame-back').addEventListener('click', function() {
             SQT.App.showScreen('tracking');
+        });
+
+        // Viewing-season exit button
+        document.getElementById('viewing-season-exit').addEventListener('click', function() {
+            self._clearSeasonView();
+            self.showScreen('seasons');
+            self._renderSeasons();
         });
 
         // New season button
@@ -113,11 +142,19 @@ SQT.App = {
         });
     },
 
-    _updateSeasonName: function() {
+    _updateSeasonName: function(seasonId) {
         var el = document.getElementById('home-season-name');
-        var active = SQT.Storage.getActiveSeason();
-        if (active) {
-            el.textContent = active.name;
+        var season = null;
+        if (seasonId) {
+            var seasons = SQT.Storage.getSeasons();
+            for (var i = 0; i < seasons.length; i++) {
+                if (seasons[i].id === seasonId) { season = seasons[i]; break; }
+            }
+        } else {
+            season = SQT.Storage.getActiveSeason();
+        }
+        if (season) {
+            el.textContent = season.name;
             el.style.display = 'block';
         } else {
             el.textContent = 'No active season';
@@ -125,9 +162,13 @@ SQT.App = {
         }
     },
 
-    _updateSeasonRecord: function() {
-        var active = SQT.Storage.getActiveSeason();
-        var games = active ? SQT.Storage.getGamesBySeason(active.id) : [];
+    _updateSeasonRecord: function(seasonId) {
+        var sid = seasonId;
+        if (!sid) {
+            var active = SQT.Storage.getActiveSeason();
+            sid = active ? active.id : null;
+        }
+        var games = sid ? SQT.Storage.getGamesBySeason(sid) : [];
         var wins = 0, losses = 0, ties = 0, totalPts = 0, totalPoss = 0;
         for (var i = 0; i < games.length; i++) {
             var g = games[i];
@@ -145,6 +186,41 @@ SQT.App = {
         document.getElementById('season-losses').textContent = losses + (ties > 0 ? '-' + ties : '');
         var ppp = totalPoss > 0 ? (totalPts / totalPoss).toFixed(2) : '—';
         document.getElementById('season-ppp').textContent = 'Season PPP: ' + ppp;
+    },
+
+    // ---- Historical Season Viewing ----
+    _renderHomeForSeason: function(sid) {
+        this.viewingSeasonId = sid;
+        this.showScreen('home');
+        this._updateSeasonName(sid);
+        this._updateSeasonRecord(sid);
+
+        // Show viewing banner
+        var banner = document.getElementById('viewing-season-banner');
+        var text = document.getElementById('viewing-season-text');
+        var seasons = SQT.Storage.getSeasons();
+        var sName = '';
+        for (var i = 0; i < seasons.length; i++) {
+            if (seasons[i].id === sid) { sName = seasons[i].name; break; }
+        }
+        text.textContent = 'Viewing: ' + sName;
+        banner.style.display = 'flex';
+
+        // Hide new game button and resume banner
+        document.getElementById('btn-new-game').style.display = 'none';
+        document.getElementById('resume-game-banner').style.display = 'none';
+
+        // Hide seasons corner button while viewing
+        document.getElementById('btn-seasons-mgr').style.display = 'none';
+    },
+
+    _clearSeasonView: function() {
+        this.viewingSeasonId = null;
+
+        // Restore home screen elements
+        document.getElementById('viewing-season-banner').style.display = 'none';
+        document.getElementById('btn-new-game').style.display = '';
+        document.getElementById('btn-seasons-mgr').style.display = '';
     },
 
     _checkActiveGame: function() {
@@ -239,15 +315,21 @@ SQT.App = {
         }
         content.innerHTML = html;
 
-        // Bind actions
+        // Bind actions — clicking a season shows its home view
         var items = content.querySelectorAll('.season-item');
         for (var k = 0; k < items.length; k++) {
             items[k].addEventListener('click', function(ev) {
                 if (ev.target.closest('.season-actions')) return;
                 var sid = this.getAttribute('data-id');
-                // View this season's stats
-                SQT.App.showScreen('dashboard');
-                SQT.Dashboard.showSeason(sid);
+                // If this is the active season, just go home normally
+                if (sid === activeId) {
+                    self._clearSeasonView();
+                    self.showScreen('home');
+                    self._updateSeasonRecord();
+                    self._updateSeasonName();
+                } else {
+                    self._renderHomeForSeason(sid);
+                }
             });
         }
 
@@ -339,7 +421,21 @@ SQT.App = {
         if (!name || !name.trim()) return;
 
         var currentActive = SQT.Storage.getActiveSeason();
+        var portRoster = false;
+        var portPlays = false;
+        var oldRoster = [];
+        var oldPlays = [];
+
         if (currentActive) {
+            // Offer to port roster and plays from previous season
+            if (confirm('Copy roster from "' + currentActive.name + '" to the new season?')) {
+                oldRoster = SQT.Storage.getRoster(currentActive.id);
+                portRoster = true;
+            }
+            if (confirm('Copy plays from "' + currentActive.name + '" to the new season?')) {
+                oldPlays = SQT.Storage.getPlays(currentActive.id);
+                portPlays = true;
+            }
             SQT.Storage.archiveSeason(currentActive.id);
         }
 
@@ -360,15 +456,47 @@ SQT.App = {
         SQT.Storage.saveSeasons(seasons);
         SQT.Storage.setActiveSeason(newSeason.id);
 
-        // Seed default plays (Transition, No Play) for new season — custom plays do not carry over
+        // Port roster if requested (clone with new IDs)
+        if (portRoster && oldRoster.length > 0) {
+            var newRoster = [];
+            for (var r = 0; r < oldRoster.length; r++) {
+                newRoster.push({
+                    id: SQT.Storage.uuid(),
+                    number: oldRoster[r].number,
+                    name: oldRoster[r].name
+                });
+            }
+            SQT.Storage.saveRoster(newRoster, newSeason.id);
+        }
+
+        // Port plays if requested (clone with new IDs)
+        if (portPlays && oldPlays.length > 0) {
+            var newPlays = [];
+            for (var p = 0; p < oldPlays.length; p++) {
+                newPlays.push({
+                    id: SQT.Storage.uuid(),
+                    name: oldPlays[p].name,
+                    color: oldPlays[p].color,
+                    order: oldPlays[p].order,
+                    isDefault: oldPlays[p].isDefault
+                });
+            }
+            SQT.Storage.savePlays(newPlays, newSeason.id);
+        }
+
+        // Seed default plays (backfills any missing defaults)
         SQT.Storage.initDefaultPlays(newSeason.id);
 
         // Re-init roster and plays modules for the new season
         SQT.Roster.init();
         SQT.Plays.init();
 
+        // Navigate to home with updated title and record
+        this._clearSeasonView();
+        this.showScreen('home');
+        this._updateSeasonName();
+        this._updateSeasonRecord();
         SQT.App.toast('Season created!');
-        this._renderSeasons();
     },
 
     // ---- Toast ----

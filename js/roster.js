@@ -111,10 +111,24 @@ SQT.Roster = {
         this._render();
     },
 
-    _render: function() {
+    viewSeason: function(seasonId) {
+        this.players = SQT.Storage.getRoster(seasonId);
+        this._render(true);
+        // Hide add player bar
+        var addBar = document.querySelector('#roster-screen .add-player-bar');
+        if (addBar) addBar.style.display = 'none';
+    },
+
+    _render: function(readOnly) {
         var list = document.getElementById('roster-list');
+        // Restore add bar visibility when not read-only
+        if (!readOnly) {
+            var addBar = document.querySelector('#roster-screen .add-player-bar');
+            if (addBar) addBar.style.display = '';
+        }
+
         if (this.players.length === 0) {
-            list.innerHTML = '<div class="roster-empty">No players yet. Add your roster below.</div>';
+            list.innerHTML = '<div class="roster-empty">' + (readOnly ? 'No players in this season.' : 'No players yet. Add your roster below.') + '</div>';
             return;
         }
 
@@ -126,16 +140,20 @@ SQT.Roster = {
                 '<div class="player-info">' +
                     '<div class="player-name">' + this._esc(p.name) + '</div>' +
                     '<div class="player-number">#' + p.number + '</div>' +
-                '</div>' +
-                '<div class="roster-actions">' +
+                '</div>';
+            if (!readOnly) {
+                html += '<div class="roster-actions">' +
                     '<button class="move-btn move-up" data-idx="' + i + '"' + (i === 0 ? ' disabled style="opacity:0.3"' : '') + '>&#9650;</button>' +
                     '<button class="move-btn move-down" data-idx="' + i + '"' + (i === this.players.length - 1 ? ' disabled style="opacity:0.3"' : '') + '>&#9660;</button>' +
                     '<button class="edit-btn" data-id="' + p.id + '">&#9998;</button>' +
                     '<button class="delete-btn" data-id="' + p.id + '">&#10005;</button>' +
-                '</div>' +
-            '</div>';
+                '</div>';
+            }
+            html += '</div>';
         }
         list.innerHTML = html;
+
+        if (readOnly) return; // No action bindings for read-only view
 
         // Bind edit/delete/move
         var self = this;

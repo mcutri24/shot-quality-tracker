@@ -94,8 +94,17 @@ SQT.Dashboard = {
             if (self.isLive) {
                 SQT.App.showScreen('tracking');
             } else if (self.game) {
-                SQT.App.showScreen('history');
-                SQT.Game.renderHistory();
+                // Coming from game detail — go back to history
+                if (SQT.App.viewingSeasonId) {
+                    SQT.App.showScreen('history');
+                    SQT.Game.renderHistory(SQT.App.viewingSeasonId);
+                } else {
+                    SQT.App.showScreen('history');
+                    SQT.Game.renderHistory();
+                }
+            } else if (SQT.App.viewingSeasonId) {
+                // Coming from season stats — go back to historical season home
+                SQT.App._renderHomeForSeason(SQT.App.viewingSeasonId);
             } else {
                 SQT.App.showScreen('home');
             }

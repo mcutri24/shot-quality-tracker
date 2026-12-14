@@ -99,10 +99,24 @@ SQT.Plays = {
         this._render();
     },
 
-    _render: function() {
+    viewSeason: function(seasonId) {
+        this.plays = SQT.Storage.getPlays(seasonId);
+        this._render(true);
+        // Hide add play bar
+        var addBar = document.querySelector('#plays-screen .add-player-bar');
+        if (addBar) addBar.style.display = 'none';
+    },
+
+    _render: function(readOnly) {
         var list = document.getElementById('plays-list');
+        // Restore add bar visibility when not read-only
+        if (!readOnly) {
+            var addBar = document.querySelector('#plays-screen .add-player-bar');
+            if (addBar) addBar.style.display = '';
+        }
+
         if (this.plays.length === 0) {
-            list.innerHTML = '<div class="roster-empty">No plays yet. Add your plays below.</div>';
+            list.innerHTML = '<div class="roster-empty">' + (readOnly ? 'No plays in this season.' : 'No plays yet. Add your plays below.') + '</div>';
             return;
         }
 
@@ -121,19 +135,24 @@ SQT.Plays = {
                 '<div class="play-icon" style="' + colorStyle + '">' + this._esc(p.name.charAt(0)) + '</div>' +
                 '<div class="player-info">' +
                     '<div class="player-name">' + this._esc(p.name) + badge + '</div>' +
-                '</div>' +
-                '<div class="roster-actions">';
+                '</div>';
 
-            if (!p.isDefault) {
-                html += '<button class="move-btn move-up" data-idx="' + i + '"' + (i === 0 ? ' disabled style="opacity:0.3"' : '') + '>&#9650;</button>' +
-                    '<button class="move-btn move-down" data-idx="' + i + '"' + (i === this.plays.length - 1 ? ' disabled style="opacity:0.3"' : '') + '>&#9660;</button>' +
-                    '<button class="edit-btn" data-id="' + p.id + '">&#9998;</button>' +
-                    '<button class="delete-btn" data-id="' + p.id + '">&#10005;</button>';
+            if (!readOnly) {
+                html += '<div class="roster-actions">';
+                if (!p.isDefault) {
+                    html += '<button class="move-btn move-up" data-idx="' + i + '"' + (i === 0 ? ' disabled style="opacity:0.3"' : '') + '>&#9650;</button>' +
+                        '<button class="move-btn move-down" data-idx="' + i + '"' + (i === this.plays.length - 1 ? ' disabled style="opacity:0.3"' : '') + '>&#9660;</button>' +
+                        '<button class="edit-btn" data-id="' + p.id + '">&#9998;</button>' +
+                        '<button class="delete-btn" data-id="' + p.id + '">&#10005;</button>';
+                }
+                html += '</div>';
             }
 
-            html += '</div></div>';
+            html += '</div>';
         }
         list.innerHTML = html;
+
+        if (readOnly) return; // No action bindings for read-only view
 
         // Bind edit/delete/move
         var self = this;
