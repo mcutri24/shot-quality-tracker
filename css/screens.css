@@ -1047,6 +1047,15 @@
 .stat-table .num-col { text-align: right; }
 .stat-table .highlight { color: var(--accent); font-weight: 700; }
 
+.summary-hero-row {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 10px;
+}
+.summary-hero-row .summary-hero {
+    flex: 1;
+    margin-bottom: 0;
+}
 .summary-hero {
     text-align: center;
     margin-bottom: 10px;

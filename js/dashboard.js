@@ -163,7 +163,23 @@ SQT.Dashboard = {
         var fg3Pct = fg3a > 0 ? Math.round(fg3m / fg3a * 100) + '%' : '—';
         var ftPct = fta > 0 ? Math.round(ftm / fta * 100) + '%' : '—';
 
-        var summaryHtml = '<div class="summary-hero"><div class="val highlight">' + ppp + '</div><div class="lbl">PPP</div></div>' +
+        var isSeason = !this.game;
+        var gameCount = isSeason ? (this.seasonGames ? this.seasonGames.length : 0) : 1;
+        this._isSeason = isSeason;
+        this._gameCount = gameCount;
+
+        var heroHtml;
+        if (isSeason && gameCount > 0) {
+            var ppg = (totalPts / gameCount).toFixed(1);
+            heroHtml = '<div class="summary-hero-row">' +
+                '<div class="summary-hero"><div class="val highlight">' + ppp + '</div><div class="lbl">PPP</div></div>' +
+                '<div class="summary-hero"><div class="val highlight">' + ppg + '</div><div class="lbl">PPG</div></div>' +
+            '</div>';
+        } else {
+            heroHtml = '<div class="summary-hero"><div class="val highlight">' + ppp + '</div><div class="lbl">PPP</div></div>';
+        }
+
+        var summaryHtml = heroHtml +
             '<div class="summary-bar">' +
             '<div class="summary-stat"><div class="val">' + totalPoss + '</div><div class="lbl">Poss</div></div>' +
             '<div class="summary-stat"><div class="val">' + totalPts + '</div><div class="lbl">Points</div></div>' +
@@ -213,15 +229,38 @@ SQT.Dashboard = {
             else if (p.grade === 'bronze') pl.bronze++;
         }
 
+        // Compute GP (games played) per player for season view
+        var isSeason = this._isSeason;
+        if (isSeason) {
+            var gameSources = this.seasonGames || [];
+            for (var gi = 0; gi < gameSources.length; gi++) {
+                var gPoss = gameSources[gi].possessions || [];
+                var seen = {};
+                for (var gp = 0; gp < gPoss.length; gp++) {
+                    var gpKey = gPoss[gp].playerId || gPoss[gp].playerNumber;
+                    if (!seen[gpKey]) {
+                        seen[gpKey] = true;
+                        if (players[gpKey]) {
+                            if (!players[gpKey].gp) players[gpKey].gp = 0;
+                            players[gpKey].gp++;
+                        }
+                    }
+                }
+            }
+        }
+
         var rows = Object.keys(players).map(function(k) { return players[k]; });
         rows.sort(function(a, b) { return parseInt(a.num) - parseInt(b.num); });
 
         var html = '<div style="overflow-x:auto"><table class="stat-table"><thead><tr>' +
             '<th>Player</th><th class="num-col">Poss</th><th class="num-col">PTS</th><th class="num-col">PPP</th>' +
+            (isSeason ? '<th class="num-col">PPG</th>' : '') +
             '<th class="num-col">FG</th><th class="num-col">FG%</th>' +
             '<th class="num-col">3PT</th><th class="num-col">3P%</th>' +
             '<th class="num-col">FT</th><th class="num-col">FT%</th>' +
-            '<th class="num-col">TO</th><th class="num-col">G/S/B</th></tr></thead><tbody>';
+            '<th class="num-col">TO</th><th class="num-col">G/S/B</th>' +
+            (isSeason ? '<th class="num-col">GP</th>' : '') +
+            '</tr></thead><tbody>';
         for (var r = 0; r < rows.length; r++) {
             var d = rows[r];
             var fg = d.fgm + '/' + d.fga;
@@ -231,12 +270,14 @@ SQT.Dashboard = {
             var ft = d.ftm + '/' + d.fta;
             var ftPct = d.fta > 0 ? Math.round(d.ftm / d.fta * 100) + '%' : '—';
             var playerPpp = d.poss > 0 ? (d.pts / d.poss).toFixed(2) : '—';
+            var playerPpg = (isSeason && d.gp > 0) ? (d.pts / d.gp).toFixed(1) : '—';
             var hcStatus = this._hotColdStatus(d.poss, d.fga, d.fgm, d.to);
             var hcBadge = this._hotColdBadge(hcStatus);
             html += '<tr class="player-row" data-id="' + d.id + '" style="cursor:pointer;"><td>#' + d.num + ' ' + d.name + hcBadge + ' &#9656;</td>' +
                 '<td class="num-col">' + d.poss + '</td>' +
                 '<td class="num-col">' + d.pts + '</td>' +
                 '<td class="num-col highlight">' + playerPpp + '</td>' +
+                (isSeason ? '<td class="num-col">' + playerPpg + '</td>' : '') +
                 '<td class="num-col">' + fg + '</td>' +
                 '<td class="num-col">' + fgPct + '</td>' +
                 '<td class="num-col">' + fg3 + '</td>' +
@@ -244,7 +285,9 @@ SQT.Dashboard = {
                 '<td class="num-col">' + ft + '</td>' +
                 '<td class="num-col">' + ftPct + '</td>' +
                 '<td class="num-col">' + d.to + '</td>' +
-                '<td class="num-col">' + d.gold + '/' + d.silver + '/' + d.bronze + '</td></tr>';
+                '<td class="num-col">' + d.gold + '/' + d.silver + '/' + d.bronze + '</td>' +
+                (isSeason ? '<td class="num-col">' + (d.gp || 0) + '</td>' : '') +
+                '</tr>';
         }
         html += '</tbody></table></div>';
 
@@ -311,9 +354,13 @@ SQT.Dashboard = {
             '<div style="display:flex;justify-content:space-between;font-size:11px;color:var(--text-secondary);margin-top:4px;">' +
             '<span>Open: ' + openCount + '</span><span>Contested: ' + contestedCount + '</span></div></div>';
 
+        var isSeason = this._isSeason;
+        var gameCount = this._gameCount;
         var html = distHtml + '<table class="stat-table"><thead><tr>' +
             '<th>Type</th><th class="num-col">Att</th><th class="num-col">%Tot</th><th class="num-col">Made</th>' +
-            '<th class="num-col">FG%</th><th class="num-col">PTS</th><th class="num-col">PPP</th></tr></thead><tbody>';
+            '<th class="num-col">FG%</th><th class="num-col">PTS</th><th class="num-col">PPP</th>' +
+            (isSeason ? '<th class="num-col">PPG</th>' : '') +
+            '</tr></thead><tbody>';
 
         var totalPoss = poss.length;
         for (var s = 0; s < this._SHOT_ORDER.length; s++) {
@@ -323,6 +370,7 @@ SQT.Dashboard = {
             var pctOfTotal = totalPoss > 0 ? Math.round(d.att / totalPoss * 100) + '%' : '—';
             var fgPct = (key !== 'free_throws' && key !== 'turnover' && d.att > 0) ? Math.round(d.made / d.att * 100) + '%' : '—';
             var typePpp = d.poss > 0 ? (d.pts / d.poss).toFixed(2) : '—';
+            var typePpg = (isSeason && gameCount > 0) ? (d.pts / gameCount).toFixed(1) : '—';
             var madeStr = (key === 'free_throws' || key === 'turnover') ? '—' : d.made.toString();
             html += '<tr><td>' + this._SHOT_LABELS[key] + '</td>' +
                 '<td class="num-col">' + d.att + '</td>' +
@@ -330,7 +378,9 @@ SQT.Dashboard = {
                 '<td class="num-col">' + madeStr + '</td>' +
                 '<td class="num-col">' + fgPct + '</td>' +
                 '<td class="num-col">' + d.pts + '</td>' +
-                '<td class="num-col highlight">' + typePpp + '</td></tr>';
+                '<td class="num-col highlight">' + typePpp + '</td>' +
+                (isSeason ? '<td class="num-col">' + typePpg + '</td>' : '') +
+                '</tr>';
         }
         html += '</tbody></table>';
 
@@ -371,8 +421,11 @@ SQT.Dashboard = {
             else if (p.grade === 'bronze') qd.bronze++;
         }
 
+        var isSeason = this._isSeason;
+        var gameCount = this._gameCount;
         var html = '<div style="overflow-x:auto"><table class="stat-table"><thead><tr>' +
             '<th>Qtr</th><th class="num-col">Poss</th><th class="num-col">PTS</th><th class="num-col">PPP</th>' +
+            (isSeason ? '<th class="num-col">PPG</th>' : '') +
             '<th class="num-col">FG</th><th class="num-col">FG%</th>' +
             '<th class="num-col">3P</th><th class="num-col">3P%</th>' +
             '<th class="num-col">FT</th><th class="num-col">FT%</th>' +
@@ -382,6 +435,7 @@ SQT.Dashboard = {
             var d = quarters[qk];
             if (!d) continue;
             var qPpp = d.poss > 0 ? (d.pts / d.poss).toFixed(2) : '—';
+            var qPpg = (isSeason && gameCount > 0) ? (d.pts / gameCount).toFixed(1) : '—';
             var qFgStr = d.fgm + '/' + d.fga;
             var qFgPct = d.fga > 0 ? Math.round(d.fgm / d.fga * 100) + '%' : '—';
             var q3pStr = d.fg3m + '/' + d.fg3a;
@@ -393,6 +447,7 @@ SQT.Dashboard = {
                 '<td class="num-col">' + d.poss + '</td>' +
                 '<td class="num-col">' + d.pts + '</td>' +
                 '<td class="num-col highlight">' + qPpp + '</td>' +
+                (isSeason ? '<td class="num-col">' + qPpg + '</td>' : '') +
                 '<td class="num-col">' + qFgStr + '</td>' +
                 '<td class="num-col">' + qFgPct + '</td>' +
                 '<td class="num-col">' + q3pStr + '</td>' +
@@ -450,10 +505,14 @@ SQT.Dashboard = {
             if (p.and1) { g.ftm += p.and1FtMade || 0; g.fta += p.and1FtAttempts || 0; }
         }
 
+        var isSeason = this._isSeason;
+        var gameCount = this._gameCount;
         var html = '<div style="overflow-x:auto"><table class="stat-table"><thead><tr>' +
             '<th>Grade</th><th class="num-col">Poss</th><th class="num-col">%Tot</th><th class="num-col">FG</th>' +
             '<th class="num-col">FG%</th><th class="num-col">3P</th><th class="num-col">3P%</th><th class="num-col">FT%</th>' +
-            '<th class="num-col">TO</th><th class="num-col">PTS</th><th class="num-col">PPP</th></tr></thead><tbody>';
+            '<th class="num-col">TO</th><th class="num-col">PTS</th><th class="num-col">PPP</th>' +
+            (isSeason ? '<th class="num-col">PPG</th>' : '') +
+            '</tr></thead><tbody>';
         var order = ['gold', 'silver', 'bronze'];
         var labels = { gold: 'Gold', silver: 'Silver', bronze: 'Bronze' };
         for (var gi = 0; gi < order.length; gi++) {
@@ -466,6 +525,7 @@ SQT.Dashboard = {
             var g3Pct = d.fg3a > 0 ? Math.round(d.fg3m / d.fg3a * 100) + '%' : '—';
             var gFtPct = d.fta > 0 ? Math.round(d.ftm / d.fta * 100) + '%' : '—';
             var gPpp = d.poss > 0 ? (d.pts / d.poss).toFixed(2) : '—';
+            var gPpg = (isSeason && gameCount > 0) ? (d.pts / gameCount).toFixed(1) : '—';
             html += '<tr class="grade-row" data-grade="' + key + '" style="cursor:pointer;"><td style="color:var(--' + key + ')">' + labels[key] + ' &#9656;</td>' +
                 '<td class="num-col">' + d.poss + '</td>' +
                 '<td class="num-col">' + pctTot + '</td>' +
@@ -476,7 +536,9 @@ SQT.Dashboard = {
                 '<td class="num-col">' + gFtPct + '</td>' +
                 '<td class="num-col">' + d.to + '</td>' +
                 '<td class="num-col">' + d.pts + '</td>' +
-                '<td class="num-col highlight">' + gPpp + '</td></tr>';
+                '<td class="num-col highlight">' + gPpp + '</td>' +
+                (isSeason ? '<td class="num-col">' + gPpg + '</td>' : '') +
+                '</tr>';
         }
         html += '</tbody></table></div>';
 
@@ -536,8 +598,11 @@ SQT.Dashboard = {
         rows.sort(function(a, b) { return b.poss - a.poss; });
 
         var totalPoss = poss.length;
+        var isSeason = this._isSeason;
+        var gameCount = this._gameCount;
         var html = '<div style="overflow-x:auto"><table class="stat-table"><thead><tr>' +
             '<th>Play</th><th class="num-col">Poss</th><th class="num-col">PTS</th><th class="num-col">PPP</th>' +
+            (isSeason ? '<th class="num-col">PPG</th>' : '') +
             '<th class="num-col">FG</th><th class="num-col">FG%</th>' +
             '<th class="num-col">3P</th><th class="num-col">3P%</th>' +
             '<th class="num-col">FT%</th><th class="num-col">TO</th><th class="num-col">Open%</th>' +
@@ -546,6 +611,7 @@ SQT.Dashboard = {
         for (var r = 0; r < rows.length; r++) {
             var d = rows[r];
             var ppp = d.poss > 0 ? (d.pts / d.poss).toFixed(2) : '—';
+            var playPpg = (isSeason && gameCount > 0) ? (d.pts / gameCount).toFixed(1) : '—';
             var fg = d.fgm + '/' + d.fga;
             var fgPct = d.fga > 0 ? Math.round(d.fgm / d.fga * 100) + '%' : '—';
             var fg3 = d.fg3m + '/' + d.fg3a;
@@ -558,6 +624,7 @@ SQT.Dashboard = {
                 '<td class="num-col">' + d.poss + '</td>' +
                 '<td class="num-col">' + d.pts + '</td>' +
                 '<td class="num-col highlight">' + ppp + '</td>' +
+                (isSeason ? '<td class="num-col">' + playPpg + '</td>' : '') +
                 '<td class="num-col">' + fg + '</td>' +
                 '<td class="num-col">' + fgPct + '</td>' +
                 '<td class="num-col">' + fg3 + '</td>' +
@@ -707,12 +774,14 @@ SQT.Dashboard = {
         // Clickable W/L table
         html += '<div style="overflow-x:auto"><table class="stat-table"><thead><tr>' +
             '<th>Result</th><th class="num-col">Games</th><th class="num-col">Poss</th><th class="num-col">PTS</th><th class="num-col">PPP</th>' +
+            '<th class="num-col">PPG</th>' +
             '<th class="num-col">FG%</th><th class="num-col">3P%</th><th class="num-col">FT%</th>' +
             '<th class="num-col">TO</th><th class="num-col">G/S/B</th></tr></thead><tbody>';
 
         function statRow(label, games, st, cssClass) {
             if (games.length === 0) return '';
             var ppp = st.poss > 0 ? (st.pts / st.poss).toFixed(2) : '—';
+            var ppg = games.length > 0 ? (st.pts / games.length).toFixed(1) : '—';
             var fg = st.fga > 0 ? Math.round(st.fgm / st.fga * 100) + '%' : '—';
             var fg3 = st.fg3a > 0 ? Math.round(st.fg3m / st.fg3a * 100) + '%' : '—';
             var ft = st.fta > 0 ? Math.round(st.ftm / st.fta * 100) + '%' : '—';
@@ -722,6 +791,7 @@ SQT.Dashboard = {
                 '<td class="num-col">' + st.poss + '</td>' +
                 '<td class="num-col">' + st.pts + '</td>' +
                 '<td class="num-col highlight">' + ppp + '</td>' +
+                '<td class="num-col">' + ppg + '</td>' +
                 '<td class="num-col">' + fg + '</td>' +
                 '<td class="num-col">' + fg3 + '</td>' +
                 '<td class="num-col">' + ft + '</td>' +
@@ -733,7 +803,7 @@ SQT.Dashboard = {
         html += statRow('Losses', losses, lStats, 'wl-loss-row');
 
         if (wins.length === 0 && losses.length === 0) {
-            html += '<tr><td colspan="10" style="text-align:center;color:var(--text-secondary);">No completed games yet</td></tr>';
+            html += '<tr><td colspan="11" style="text-align:center;color:var(--text-secondary);">No completed games yet</td></tr>';
         }
         html += '</tbody></table></div>';
 
