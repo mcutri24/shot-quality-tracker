@@ -366,7 +366,9 @@ SQT.Dashboard = {
         var isSeason = this._isSeason;
         var gameCount = this._gameCount;
         var html = distHtml + '<table class="stat-table"><thead><tr>' +
-            '<th>Type</th><th class="num-col">Att</th><th class="num-col">%Tot</th><th class="num-col">Made</th>' +
+            '<th>Type</th><th class="num-col">Att</th>' +
+            (isSeason ? '<th class="num-col">PG</th>' : '') +
+            '<th class="num-col">%Tot</th><th class="num-col">Made</th>' +
             '<th class="num-col">FG%</th><th class="num-col">PTS</th><th class="num-col">PPP</th>' +
             (isSeason ? '<th class="num-col">PPG</th>' : '') +
             '</tr></thead><tbody>';
@@ -377,12 +379,32 @@ SQT.Dashboard = {
             var d = types[key];
             if (!d) continue;
             var pctOfTotal = totalPoss > 0 ? Math.round(d.att / totalPoss * 100) + '%' : '—';
-            var fgPct = (key !== 'free_throws' && key !== 'turnover' && d.att > 0) ? Math.round(d.made / d.att * 100) + '%' : '—';
+            var fgPct, madeStr;
+            if (key === 'free_throws') {
+                // Show FTM/FTA in Made column and FT% in FG% column
+                var ftmCount = 0, ftaCount = 0;
+                for (var fi = 0; fi < poss.length; fi++) {
+                    if (poss[fi].shotType === 'free_throws') {
+                        ftmCount += poss[fi].ftMade || 0;
+                        ftaCount += poss[fi].ftAttempts || 0;
+                    }
+                    if (poss[fi].and1) { ftmCount += poss[fi].and1FtMade || 0; ftaCount += poss[fi].and1FtAttempts || 0; }
+                }
+                madeStr = ftmCount + '/' + ftaCount;
+                fgPct = ftaCount > 0 ? Math.round(ftmCount / ftaCount * 100) + '%' : '—';
+            } else if (key === 'turnover') {
+                madeStr = '—';
+                fgPct = '—';
+            } else {
+                madeStr = d.made.toString();
+                fgPct = d.att > 0 ? Math.round(d.made / d.att * 100) + '%' : '—';
+            }
             var typePpp = d.poss > 0 ? (d.pts / d.poss).toFixed(2) : '—';
             var typePpg = (isSeason && gameCount > 0) ? (d.pts / gameCount).toFixed(1) : '—';
-            var madeStr = (key === 'free_throws' || key === 'turnover') ? '—' : d.made.toString();
+            var typePg = (isSeason && gameCount > 0) ? (d.att / gameCount).toFixed(1) : '';
             html += '<tr><td>' + this._SHOT_LABELS[key] + '</td>' +
                 '<td class="num-col">' + d.att + '</td>' +
+                (isSeason ? '<td class="num-col">' + typePg + '</td>' : '') +
                 '<td class="num-col">' + pctOfTotal + '</td>' +
                 '<td class="num-col">' + madeStr + '</td>' +
                 '<td class="num-col">' + fgPct + '</td>' +
@@ -931,26 +953,46 @@ SQT.Dashboard = {
             '<span>Open: ' + openCount + '</span><span>Contested: ' + contestedCount + '</span></div></div>';
 
         // Shot type table
+        var ddIsSeason = this._isSeason;
+        var ddGameCount = this._gameCount;
         html += '<div style="overflow-x:auto"><table class="stat-table"><thead><tr>' +
-            '<th>Shot Type</th><th class="num-col">Att</th><th class="num-col">%Tot</th>' +
+            '<th>Shot Type</th><th class="num-col">Att</th>' +
+            (ddIsSeason ? '<th class="num-col">PG</th>' : '') +
+            '<th class="num-col">%Tot</th>' +
             '<th class="num-col">Made</th><th class="num-col">FG%</th>' +
-            '<th class="num-col">PTS</th><th class="num-col">PPP</th></tr></thead><tbody>';
+            '<th class="num-col">PTS</th><th class="num-col">PPP</th>' +
+            (ddIsSeason ? '<th class="num-col">PPG</th>' : '') +
+            '</tr></thead><tbody>';
         var n = poss.length;
         for (var s = 0; s < this._SHOT_ORDER.length; s++) {
             var key = this._SHOT_ORDER[s];
             var d = shotTypes[key];
             if (!d) continue;
             var pctOfTotal = n > 0 ? Math.round(d.att / n * 100) + '%' : '—';
-            var fgPct2 = (key !== 'free_throws' && key !== 'turnover' && d.att > 0) ? Math.round(d.made / d.att * 100) + '%' : '—';
+            var fgPct2, madeStr;
+            if (key === 'free_throws') {
+                madeStr = ftm + '/' + fta;
+                fgPct2 = fta > 0 ? Math.round(ftm / fta * 100) + '%' : '—';
+            } else if (key === 'turnover') {
+                madeStr = '—';
+                fgPct2 = '—';
+            } else {
+                madeStr = d.made.toString();
+                fgPct2 = d.att > 0 ? Math.round(d.made / d.att * 100) + '%' : '—';
+            }
             var typePpp = d.att > 0 ? (d.pts / d.att).toFixed(2) : '—';
-            var madeStr = (key === 'free_throws' || key === 'turnover') ? '—' : d.made.toString();
+            var ddPg = (ddIsSeason && ddGameCount > 0) ? (d.att / ddGameCount).toFixed(1) : '';
+            var ddPpg = (ddIsSeason && ddGameCount > 0) ? (d.pts / ddGameCount).toFixed(1) : '';
             html += '<tr><td>' + this._SHOT_LABELS[key] + '</td>' +
                 '<td class="num-col">' + d.att + '</td>' +
+                (ddIsSeason ? '<td class="num-col">' + ddPg + '</td>' : '') +
                 '<td class="num-col">' + pctOfTotal + '</td>' +
                 '<td class="num-col">' + madeStr + '</td>' +
                 '<td class="num-col">' + fgPct2 + '</td>' +
                 '<td class="num-col">' + d.pts + '</td>' +
-                '<td class="num-col highlight">' + typePpp + '</td></tr>';
+                '<td class="num-col highlight">' + typePpp + '</td>' +
+                (ddIsSeason ? '<td class="num-col">' + ddPpg + '</td>' : '') +
+                '</tr>';
         }
         html += '</tbody></table></div>';
         html += this._buildCategoryTableHtml(poss, n);
@@ -1043,7 +1085,9 @@ SQT.Dashboard = {
         var isSeason = this._isSeason;
         var gameCount = this._gameCount;
         html += '<table class="stat-table"><thead><tr>' +
-            '<th>Category</th><th class="num-col">Att</th><th class="num-col">%Tot</th><th class="num-col">Made</th>' +
+            '<th>Category</th><th class="num-col">Att</th>' +
+            (isSeason ? '<th class="num-col">PG</th>' : '') +
+            '<th class="num-col">%Tot</th><th class="num-col">Made</th>' +
             '<th class="num-col">FG%</th><th class="num-col">PTS</th><th class="num-col">PPP</th>' +
             (isSeason ? '<th class="num-col">PPG</th>' : '') + '</tr></thead><tbody>';
         var catOrder = ['layups', 'midrange', 'threes', 'ft', 'to'];
@@ -1064,9 +1108,11 @@ SQT.Dashboard = {
                 cFgPct = cd.att > 0 ? Math.round(cd.made / cd.att * 100) + '%' : '—';
             }
             var cPpp = cd.att > 0 ? (cd.pts / cd.att).toFixed(2) : '—';
+            var cPg = (isSeason && gameCount > 0) ? (cd.att / gameCount).toFixed(1) : '';
             var cPpg = (isSeason && gameCount > 0) ? (cd.pts / gameCount).toFixed(1) : '';
             html += '<tr><td>' + cd.label + '</td>' +
                 '<td class="num-col">' + cd.att + '</td>' +
+                (isSeason ? '<td class="num-col">' + cPg + '</td>' : '') +
                 '<td class="num-col">' + cPctTot + '</td>' +
                 '<td class="num-col">' + cMadeStr + '</td>' +
                 '<td class="num-col">' + cFgPct + '</td>' +
