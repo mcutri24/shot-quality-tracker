@@ -1040,9 +1040,12 @@ SQT.Dashboard = {
             if (cp.and1) { cats.ft.ftm += cp.and1FtMade || 0; cats.ft.fta += cp.and1FtAttempts || 0; }
         }
         var html = '<div style="margin-top:16px;font-size:13px;font-weight:600;color:var(--text-secondary);margin-bottom:6px;">AGGREGATED BY CATEGORY</div>';
+        var isSeason = this._isSeason;
+        var gameCount = this._gameCount;
         html += '<table class="stat-table"><thead><tr>' +
             '<th>Category</th><th class="num-col">Att</th><th class="num-col">%Tot</th><th class="num-col">Made</th>' +
-            '<th class="num-col">FG%</th><th class="num-col">PTS</th><th class="num-col">PPP</th></tr></thead><tbody>';
+            '<th class="num-col">FG%</th><th class="num-col">PTS</th><th class="num-col">PPP</th>' +
+            (isSeason ? '<th class="num-col">PPG</th>' : '') + '</tr></thead><tbody>';
         var catOrder = ['layups', 'midrange', 'threes', 'ft', 'to'];
         for (var co = 0; co < catOrder.length; co++) {
             var ck = catOrder[co];
@@ -1061,13 +1064,15 @@ SQT.Dashboard = {
                 cFgPct = cd.att > 0 ? Math.round(cd.made / cd.att * 100) + '%' : '—';
             }
             var cPpp = cd.att > 0 ? (cd.pts / cd.att).toFixed(2) : '—';
+            var cPpg = (isSeason && gameCount > 0) ? (cd.pts / gameCount).toFixed(1) : '';
             html += '<tr><td>' + cd.label + '</td>' +
                 '<td class="num-col">' + cd.att + '</td>' +
                 '<td class="num-col">' + cPctTot + '</td>' +
                 '<td class="num-col">' + cMadeStr + '</td>' +
                 '<td class="num-col">' + cFgPct + '</td>' +
                 '<td class="num-col">' + cd.pts + '</td>' +
-                '<td class="num-col highlight">' + cPpp + '</td></tr>';
+                '<td class="num-col highlight">' + cPpp + '</td>' +
+                (isSeason ? '<td class="num-col">' + cPpg + '</td>' : '') + '</tr>';
         }
         html += '</tbody></table>';
         return html;
